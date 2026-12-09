@@ -21,15 +21,18 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// flutter_avif_android 3.1.0 上游打包缺陷（pub 上已是最新版，无升级空间）：
-// 同一个 com.teknorota.flutter_avif.FlutterAvifPlugin 被打包了两份完全相同的实现——
+// flutter_avif_android 3.1.0 upstream packaging defect (already the latest on pub, no upgrade path):
+// The same com.teknorota.flutter_avif.FlutterAvifPlugin is packaged twice with identical
+// implementations —
 //   android/src/main/java/com/teknorota/flutter_avif/FlutterAvifPlugin.java
 //   android/src/main/kotlin/com/teknorota/flutter_avif/FlutterAvifPlugin.kt
-// 旧版 AGP 会静默忽略多余的 Java 文件；AGP 8.9+ 起两个源集都会被编译，Kotlin 侧直接报
-// "Redeclaration: class FlutterAvifPlugin" 导致 `flutter build apk` 失败（本项目 AGP 9.1.1 必踩）。
-// 这里把 Java 源集收敛为只剩 src/main/kotlin：保留 pluginClass 实际注册的 Kotlin 实现，
-// 丢弃多余的 Java 副本。两者是同一个 getPlatformVersion 桩，AVIF 解码走原生 Rust 库、
-// 不经过它们，行为完全不变。上游修复后整块删除。
+// Older AGP silently ignored the extra Java file; starting with AGP 8.9+ both source sets
+// are compiled and the Kotlin side reports "Redeclaration: class FlutterAvifPlugin", causing
+// `flutter build apk` to fail (this project on AGP 9.1.1 always hits it).
+// Here we narrow the Java source set to only src/main/kotlin: keep the Kotlin implementation
+// that is actually registered as pluginClass and drop the redundant Java copy. Both are the
+// same getPlatformVersion stub; AVIF decoding goes through the native Rust library and does
+// not pass through them, so behaviour is unchanged. Remove this block once upstream fixes it.
 subprojects {
     if (project.name == "flutter_avif_android") {
         project.plugins.withId("com.android.library") {
@@ -56,9 +59,10 @@ subprojects {
         project.afterEvaluate {
             project.plugins.withId("com.android.library") {
                 project.extensions.configure<com.android.build.gradle.LibraryExtension> {
-                    // AGP 9：部分插件（如 flutter_avif_android 硬编码 compileSdkVersion 31）会在
-                    // withId 回调之后覆盖 compileSdk，需在 afterEvaluate 阶段最终强制为 37
-                    //（与 app 一致，同时满足 permission_handler_android 需要的 API 37 常量）。
+                    // AGP 9: some plugins (e.g. flutter_avif_android hard-codes compileSdkVersion 31)
+                    // overwrite compileSdk after the withId callback; force it to 37 in afterEvaluate
+                    // (same as the app module, and required for the API 37 constants used by
+                    // permission_handler_android).
                     compileSdk = 37
                     compileOptions {
                         sourceCompatibility = JavaVersion.VERSION_17
@@ -66,8 +70,9 @@ subprojects {
                     }
                 }
             }
-            // 双保险：即便上面的源集收敛被后续插件覆盖，也确保 javac / kotlinc 都不会
-            // 看到那个多余的 FlutterAvifPlugin.java，从编译入口根除 Redeclaration。
+            // Double insurance: even if the source-set narrowing above is later overridden by
+            // a plugin, ensure that neither javac nor kotlinc ever sees the extra
+            // FlutterAvifPlugin.java, eliminating the Redeclaration at the compilation entry.
             if (project.name == "flutter_avif_android") {
                 project.tasks.withType<JavaCompile>().configureEach {
                     exclude("**/FlutterAvifPlugin.java")
