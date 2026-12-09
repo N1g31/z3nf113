@@ -2,19 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-/// 读取 Android 系统 HTTP 代理（WiFi 高级设置里手填的代理）。
+/// Reads the Android system HTTP proxy (the proxy typed into Wi-Fi advanced settings).
 ///
-/// 为什么需要它：Dart 的 `HttpClient` **默认不使用 Android 系统代理**。
-/// 常见误解是「设一下 `findProxyFromEnvironment` 就好」——它读的是**进程环境变量**
-/// （`http_proxy` / `https_proxy`），而 Android 应用进程根本没有这些变量
-/// ⇒ 对「WiFi 里手填了代理」的用户等于没生效。真要拿系统代理只能读 Java 层的
-/// `ProxySelector`（原生通道），所以这里加了一个很小的原生接口。
+/// Why this exists: Dart's `HttpClient` **does not use the Android system proxy by default**.
+/// A common mistake is "just set `findProxyFromEnvironment`" — that reads **process environment
+/// variables** (`http_proxy` / `https_proxy`), and an Android app process does not have them,
+/// so it does nothing for users who typed a proxy into Wi-Fi settings. The real system proxy
+/// has to be read from the Java `ProxySelector` (a native channel), which is this small bridge.
 ///
-/// ⚠️ **VPN / 全局代理类工具不需要它**：那类工具在网络层透明拦截，
-/// 应用无感知、也无需配置。这里只服务「手动配置代理」这一种场景。
+/// **VPN / system-wide proxy apps do not need this.** Those intercept traffic transparently
+/// at the network layer; the app does not see them and does not need to be configured.
+/// This only covers the "manually configured proxy" case.
 ///
-/// 全程防御式：任何异常 / 超时 / 未实现都返回 null（= 直连），
-/// **绝不因为读代理而卡住或搞挂更新检测**。
+/// Defensive throughout: any error, timeout, or missing implementation returns null
+/// (direct connection). **Reading the proxy must never hang or break update checks.**
 class NetProxyService {
   NetProxyService._();
 
@@ -24,9 +25,10 @@ class NetProxyService {
   static String? _cached;
   static bool _loaded = false;
 
-  /// 返回 `host:port`；无代理或读取失败返回 null。
+  /// Returns `host:port`, or null when there is no proxy or the read fails.
   ///
-  /// 首次调用走原生通道，之后走缓存（同一会话内代理设置基本不变）。
+  /// The first call uses the native channel; later calls use the cache
+  /// (proxy settings rarely change within one session).
   static Future<String?> getHttpProxy() async {
     if (_loaded) return _cached;
     try {
@@ -36,14 +38,14 @@ class NetProxyService {
       final s = (v ?? '').trim();
       _cached = s.isEmpty ? null : s;
     } catch (_) {
-      // 通道缺失（如单测 / 非 Android）或原生异常 ⇒ 直连
+      // Missing channel (tests / non-Android) or a native error means a direct connection.
       _cached = null;
     }
     _loaded = true;
     return _cached;
   }
 
-  /// 使缓存失效（切换网络后如需要可调用）。
+  /// Drop the cache (call after a network change if a fresh read is needed).
   static void invalidate() {
     _loaded = false;
     _cached = null;

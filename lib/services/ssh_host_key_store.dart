@@ -4,20 +4,21 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// SSH 主机密钥 TOFU（Trust On First Use）存储。
+/// SSH host-key TOFU (trust on first use) store.
 ///
-/// 此前 Z3nF113 的两条 SFTP 通道均不校验主机密钥：
-///  - 原生 JSch 通道：`StrictHostKeyChecking=no`；
-///  - dartssh2 回退通道：`onVerifyHostKey` 未设置（自动接受）。
-/// 两者都等于对中间人攻击（MITM）完全敞开。
+/// Both of Z3nF113's SFTP paths previously skipped host-key checks:
+///  - native JSch: `StrictHostKeyChecking=no`;
+///  - dartssh2 fallback: `onVerifyHostKey` unset (accept everything).
+/// Either path was wide open to a man-in-the-middle (MITM).
 ///
-/// 本仓库实现 accept-new 语义：首次连接记录指纹并信任；此后指纹一致则
-/// 放行，不一致（服务器重装/被劫持）一律拒绝。指纹存于
-/// FlutterSecureStorage，键为 `sftp_hostkey_<host>_<port>`。
+/// This store implements accept-new: the first connection records the fingerprint
+/// and trusts it; later connections are allowed only when the fingerprint matches,
+/// and are rejected otherwise (reinstalled or hijacked server). Fingerprints live
+/// in FlutterSecureStorage under `sftp_hostkey_<host>_<port>`.
 abstract class SshHostKeyStore {
   static const FlutterSecureStorage _secure = FlutterSecureStorage();
 
-  /// 测试注入点：非 null 时替代 secure storage（生产环境恒为 null）。
+  /// Test injection point: when non-null, replaces secure storage (always null in production).
   @visibleForTesting
   static Map<String, String>? overrideStore;
 
@@ -29,7 +30,7 @@ abstract class SshHostKeyStore {
     try {
       return await _secure.read(key: key);
     } catch (_) {
-      // secure storage 不可用时不能把用户完全锁在外面，按「无记录」处理
+      // If secure storage is unavailable, do not lock the user out; treat it as no record.
       return null;
     }
   }
@@ -45,11 +46,11 @@ abstract class SshHostKeyStore {
     } catch (_) {}
   }
 
-  /// TOFU 校验：返回 true 表示接受该主机密钥。
+  /// TOFU check: returns true when this host key is accepted.
   ///
-  /// [fingerprint] 为 `SHA256:<base64(no padding)>` 格式指纹（与 OpenSSH
-  /// 一致），可由 dartssh2 的回调直接给出，也可用 [sha256Fingerprint]
-  /// 从公钥 blob 计算。
+  /// [fingerprint] is `SHA256:<base64(no padding)>`, the same format as OpenSSH.
+  /// dartssh2 can pass it from its callback, or it can be computed from the public
+  /// key blob with [sha256Fingerprint].
   static Future<bool> verifyTofu({
     required String host,
     required int port,
@@ -65,8 +66,8 @@ abstract class SshHostKeyStore {
     return stored == '$keyType $fingerprint';
   }
 
-  /// 计算与 OpenSSH `ssh-keygen -lf` 一致的 `SHA256:<base64>` 指纹
-  /// （base64 无 padding）。
+  /// `SHA256:<base64>` fingerprint matching OpenSSH `ssh-keygen -lf`
+  /// (base64 with no padding).
   static String sha256Fingerprint(List<int> blob) {
     final digest = crypto.sha256.convert(blob).bytes;
     return 'SHA256:${base64.encode(digest).replaceAll('=', '')}';

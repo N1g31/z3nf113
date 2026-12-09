@@ -1,30 +1,32 @@
-// ⛔ 聚合网盘（夸克 / 阿里云盘）功能暂时下线 —— 2026-09-30。
-// 原因：登录后进入目录仍有问题，暂不随正式版发布，代码原样保留待下次完善。
-// 本文件目前已无生效引用（不参与构建）；恢复步骤见
-// lib/services/network_connections_service.dart 文件头的说明。
-/// 网盘（夸克 / 阿里云盘）用到的 User-Agent 常量，集中一处定义。
+// Aggregated cloud drives (Quark / Aliyun Drive) are temporarily offline — 2026-09-30.
+// Reason: opening a directory after login is still broken, so this is not shipping
+// in the release. The code is kept as-is for a later pass.
+// This file currently has no live references (it is not part of the build). Restore
+// steps are in the header of lib/services/network_connections_service.dart.
+/// User-Agent constants used by the cloud drives (Quark / Aliyun Drive), defined in one place.
 ///
-/// ## 为什么必须集中
+/// ## Why they must live in one place
 ///
-/// 各家网盘都对 UA 敏感，且**两种场合要的是不同的 UA**：
+/// Each drive is sensitive to the User-Agent, and **the two call sites need different UAs**:
 ///
-/// | 场合 | 该用的 UA | 原因 |
+/// | Situation | UA to use | Why |
 /// |---|---|---|
-/// | 夸克：登录 WebView **和**接口请求 | [quarkClient] | 夸克官方 PC 端本身是 Chromium/Electron 套壳，其登录页与接口共用这一串；两家都把会话与 UA 绑定，不一致就 401 |
-/// | 阿里：登录 WebView | [desktop] | 网页版按 UA 区分「登录界面」与「App 推广页」，移动端 UA 会命中推广页 |
-/// | 阿里：接口请求 | **待定**（P2 换到网页版体系时一并定） | 网页版体系要配 `aliyun-sdk-js/...` 之类的 UA |
+/// | Quark: login WebView **and** API requests | [quarkClient] | The official Quark PC client is a Chromium/Electron shell. Its login page and APIs share this string. Both bind the session to the UA; a mismatch returns 401 |
+/// | Aliyun: login WebView | [desktop] | The web app uses the UA to choose between the login UI and an app-promo page. A mobile UA hits the promo page |
+/// | Aliyun: API requests | **TBD** (decide together when P2 moves to the web stack) | The web stack wants a UA such as `aliyun-sdk-js/...` |
 ///
-/// 历史缺陷：登录 WebView 写死 `Chrome/120`，客户端请求写死 `Chrome/134`，
-/// 两处各写一份 ⇒ 改一处忘一处。现在统一到这里，
-/// **任何地方再写死 UA 字符串都是 bug**。
+/// Historical bug: the login WebView hardcoded `Chrome/120` and the client requests
+/// hardcoded `Chrome/134`, each in its own copy, so changing one and forgetting the
+/// other was easy. They now live here.
+/// **Hardcoding a UA string anywhere else is a bug.**
 class NetdiskUserAgent {
   NetdiskUserAgent._();
 
-  /// 桌面版 Chrome UA —— 给**登录 WebView**用。
+  /// Desktop Chrome UA — for the **login WebView**.
   static const String desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
       'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 
-  /// 夸克 PC 客户端 UA —— 给**文件接口**用（与参考实现一致）。
+  /// Quark PC client UA — for **file API** calls (matches the reference implementation).
   static const String quarkClient =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) quark-cloud-drive/2.5.20 '
