@@ -20,7 +20,7 @@ enum FileNameProblem {
 
 /// Whether [name] is a legal single-segment file name: not blank, no path
 /// separators (`/` or `\`), not `.` / `..`, no control characters, and not
-/// ending in `..`.
+/// ending in `.`.
 ///
 /// Background: rename, batch rename, and create used to accept user input with
 /// no checks. A `/` in the name made `p.join(dirname, name)` build a nested
