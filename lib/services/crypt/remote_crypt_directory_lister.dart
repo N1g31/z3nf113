@@ -1,11 +1,12 @@
-/// 远程加密目录枚举（客户端解密文件名）
+/// List a remote encrypted directory (file names decrypted on the client).
 ///
-/// 通过 [RemoteClient.listDirectory] 拿到后端上的密文名，再用 [RcloneCrypt]
-/// 在本地解密文件名/目录名，因此列表展示的是**解密后**的真实名称，且不下载
-/// 任何文件内容（零网络内容流量、零密钥外发）。
+/// [RemoteClient.listDirectory] returns the ciphertext names on the server.
+/// [RcloneCrypt] decrypts file and directory names locally, so the list shows
+/// the **decrypted** real names and downloads no file contents (no content
+/// traffic, and the key never leaves the device).
 ///
-/// 条目虚拟路径统一为 `cryptremote://{connId}|{serverEncryptedPath}`，
-/// 供流式解密（[CryptStreamServer]）与后续导航复用。
+/// Each entry's virtual path is `cryptremote://{connId}|{serverEncryptedPath}`,
+/// reused by streaming decrypt ([CryptStreamServer]) and later navigation.
 library;
 
 import '../remote/remote_client.dart';
@@ -19,11 +20,12 @@ class RemoteCryptDirectoryLister {
 
   RemoteCryptDirectoryLister(this._mount, this._client);
 
-  /// 枚举远程加密目录
+  /// List a remote encrypted directory.
   ///
-  /// [virtualDirPath] 虚拟目录路径（`cryptremote://{connId}|{serverEncryptedPath}`）。
-  /// [onlyEncrypted] 为 true 时只返回文件名/目录名能被成功解密的条目，
-  ///   用于保险箱「原地加密」列表，避免把后端上未加密的普通文件显示成已加密。
+  /// [virtualDirPath] is `cryptremote://{connId}|{serverEncryptedPath}`.
+  /// When [onlyEncrypted] is true, only entries whose file or directory name
+  /// decrypts successfully are returned. The vault's in-place encrypt list uses
+  /// this so ordinary unencrypted files on the server are not shown as encrypted.
   Future<List<CryptFileEntry>> listDirectory(
     String virtualDirPath, {
     bool showHidden = false,
@@ -36,7 +38,7 @@ class RemoteCryptDirectoryLister {
     for (final item in items) {
       final physicalName = item.name;
 
-      // 跳过 rclone crypt 配置文件
+      // Skip the rclone crypt config file.
       if (physicalName == 'rclone.conf' || physicalName == '.rclone.conf') {
         continue;
       }
@@ -49,7 +51,7 @@ class RemoteCryptDirectoryLister {
             : _mount.crypt.decryptFileName(physicalName);
         decryptionSucceeded = true;
       } catch (_) {
-        // 解密失败，可能不是加密条目，保留原名
+        // Decrypt failed. It may not be an encrypted entry; keep the original name.
         virtualName = physicalName;
       }
 
@@ -61,8 +63,9 @@ class RemoteCryptDirectoryLister {
 
       var size = item.size;
       if (!item.isDirectory && decryptionSucceeded) {
-        // 只有密文条目才把服务端字节数换算成解密后大小；普通文件（混合目录里
-        // 与密文共存的明文）直接用服务端报的大小，否则会显示成 0。
+        // Only ciphertext entries convert the server byte count into the
+        // decrypted size. A plain file sitting next to ciphertext in a mixed
+        // directory keeps the size the server reported, or it would show as 0.
         try {
           size = calculateDecryptedSize(item.size);
         } catch (_) {

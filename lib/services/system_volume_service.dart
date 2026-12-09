@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// 系统媒体音量（STREAM_MUSIC）服务：读取 / 设置 + 变化监听。
+/// System media volume (STREAM_MUSIC): read, set, and listen for changes.
 ///
-/// * 读写复用视频播放器已有的裸通道 `com.n1g31.z3nf113/volume`
-///   （getStreamVolume / setStreamVolume，原生 AudioManager 实现）；
-/// * 变化监听走 `com.n1g31.z3nf113/volume_events`（MainActivity 内注册系统
-///   VOLUME_CHANGED_ACTION 接收器，仅转发 STREAM_MUSIC）—— 音频播放器底部
-///   工具行的音量按钮依靠它与系统媒体音量**双向同步**：音量键 / 系统面板改动
-///   实时反映到按钮图标，拖动按钮写入的是真实系统音量。
+/// * Read and write reuse the video player's raw channel `com.n1g31.z3nf113/volume`
+///   (getStreamVolume / setStreamVolume, implemented with AudioManager);
+/// * Change events use `com.n1g31.z3nf113/volume_events` (MainActivity registers a
+///   VOLUME_CHANGED_ACTION receiver and forwards STREAM_MUSIC only). The volume
+///   button on the audio player's bottom toolbar stays in **two-way sync** with
+///   the system media volume: hardware keys and the system panel update the icon,
+///   and dragging the button writes the real system volume.
 class SystemVolumeService {
   SystemVolumeService._();
   static final SystemVolumeService instance = SystemVolumeService._();
@@ -20,14 +21,16 @@ class SystemVolumeService {
   static const EventChannel _events =
       EventChannel('com.n1g31.z3nf113/volume_events');
 
-  /// 当前媒体音量（0..1）。UI 用 [ValueListenableBuilder] 监听即可。
+  /// Current media volume (0..1). UI listens with [ValueListenableBuilder].
   final ValueNotifier<double> volume = ValueNotifier<double>(0.5);
 
-  /// 最近一次非零音量（静音恢复用）。初值 0.5：启动时就是静音的话恢复到一半。
+  /// Last non-zero volume (used to unmute). Starts at 0.5 so a launch that is
+  /// already muted restores to halfway.
   double _lastNonZero = 0.5;
   StreamSubscription<dynamic>? _sub;
 
-  /// 幂等初始化：读当前音量 + 订阅系统音量变化。播放页/控件进入时调用即可。
+  /// Idempotent init: read the current volume and subscribe to system changes.
+  /// Call when the player page or control is shown.
   Future<void> ensureInitialized() async {
     if (_sub != null) return;
     try {
@@ -37,7 +40,8 @@ class SystemVolumeService {
         if (volume.value > 0.001) _lastNonZero = volume.value;
       }
     } catch (_) {
-      // 读不到（通道缺失等）不影响任何其他功能，UI 按本地状态工作。
+      // A failed read (missing channel, and so on) does not affect anything else.
+      // The UI keeps working from local state.
     }
     try {
       _sub = _events.receiveBroadcastStream().listen(
@@ -48,7 +52,8 @@ class SystemVolumeService {
           if (volume.value > 0.001) _lastNonZero = volume.value;
         },
         onError: (Object e) {
-          // 系统广播接收器被系统回收等异常：置空，下次进入页面重新订阅。
+          // The system broadcast receiver was reclaimed, and similar failures:
+          // clear the subscription so the next page entry subscribes again.
           _sub = null;
         },
         cancelOnError: true,
@@ -61,7 +66,8 @@ class SystemVolumeService {
     _sub = null;
   }
 
-  /// 设置系统媒体音量（0..1）。本地值即时回显，原生写入失败也不回滚 UI。
+  /// Set the system media volume (0..1). The local value updates immediately.
+  /// A failed native write does not roll the UI back.
   Future<void> setVolume(double v) async {
     final nv = v.clamp(0.0, 1.0);
     volume.value = nv;
@@ -71,7 +77,7 @@ class SystemVolumeService {
     } catch (_) {}
   }
 
-  /// 点按：静音 / 恢复到静音前的音量。
+  /// Tap: mute, or restore the volume from before mute.
   Future<void> toggleMute() async {
     if (volume.value > 0.001) {
       await setVolume(0.0);
