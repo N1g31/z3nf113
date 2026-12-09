@@ -5,13 +5,15 @@ import android.graphics.BitmapFactory
 import java.io.File
 
 /**
- * 自定义图标图片的加载工具。
+ * Loader for custom icon images.
  *
- * 快捷方式图标与 1×1 小组件都需要把用户导入的任意图片处理成
- * 「正方形 + 已降采样」的位图：
- * - 正方形：图标容器是方的，非正方形图片必须居中裁剪，否则会被拉伸变形；
- * - 已降采样：避免把几千万像素的原图直接塞进 RemoteViews / Icon，
- *   否则会触发 binder 事务超限（TransactionTooLargeException）。
+ * Shortcut icons and 1×1 widgets both need a user-imported image turned into
+ * a "square + downsampled" bitmap:
+ * - Square: the icon container is square, so a non-square image must be
+ *   center-cropped or it will be stretched.
+ * - Downsampled: do not stuff a multi-tens-of-megapixel original into
+ *   RemoteViews / Icon, or the binder transaction limit is exceeded
+ *   (TransactionTooLargeException).
  */
 object IconImageLoader {
 
@@ -19,7 +21,8 @@ object IconImageLoader {
         return try {
             if (!file.exists()) return null
 
-            // 第一遍只读尺寸，用于计算采样率（不真正解码像素，内存安全）
+            // First pass reads dimensions only, to compute the sample size
+            // (pixels are not decoded; this is memory-safe).
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -34,7 +37,7 @@ object IconImageLoader {
             val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOptions) ?: return null
 
-            // 居中裁剪成正方形
+            // Center-crop to a square.
             val side = minOf(decoded.width, decoded.height)
             val square = if (decoded.width == decoded.height) {
                 decoded
