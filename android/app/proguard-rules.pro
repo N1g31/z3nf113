@@ -8,7 +8,7 @@
 -keep class com.media_kit.** { *; }
 -keep class com.open_filex.** { *; }
 
-# xCrash — 本地 native 崩溃 tombstone 捕获
+# xCrash — local native crash tombstone capture
 -keep public class xcrash.** { *; }
 -dontwarn xcrash.**
 -keep class com.receive_sharing_intent.** { *; }
@@ -45,26 +45,28 @@
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
 
-# smbj 传递依赖 mbassy 事件总线,引用了 Android 上不存在的 javax.el.* 类
-# 这些类仅在 EL 表达式解析功能中使用,SMB 操作不会触发,可安全忽略
+# smbj transitive dependency mbassy event bus references javax.el.* classes that do not
+# exist on Android. These classes are only used by the EL expression parsing feature and
+# are never exercised by SMB operations, so they can be safely ignored.
 -dontwarn javax.el.**
 -dontwarn net.engio.mbassy.**
 -keep class net.engio.mbassy.** { *; }
 
-# dcerpc 依赖 RMI 相关类
+# dcerpc depends on RMI-related classes
 -dontwarn java.rmi.**
 -dontwarn com.rapid7.client.dcerpc.**
 
-# JSch SSH/SFTP client — 全部保留（其 cipher 通过 Class.forName 反射加载，混淆会破坏）
+# JSch SSH/SFTP client — keep everything (its ciphers are loaded via Class.forName reflection;
+# obfuscation would break them)
 -keep class com.jcraft.jsch.** { *; }
 -dontwarn com.jcraft.jsch.**
 
-# Pdfium (barteksc pdfium-android) — JNI native 方法在 R8 下必须保留，否则 release APK
-# 运行时 UnsatisfiedLinkError 崩溃。同时保留其 native 包名 com.shockwave.pdfium。
+# Pdfium (barteksc pdfium-android) — JNI native methods must be kept under R8, otherwise the
+# release APK crashes at runtime with UnsatisfiedLinkError. Also keep the native package
+# name com.shockwave.pdfium.
 -keep class com.github.barteksc.pdfium.** { *; }
 -keep class com.shockwave.pdfium.** { *; }
 -keep class com.shockwave.pdfium.util.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 -dontwarn com.github.barteksc.pdfium.**
 -dontwarn com.shockwave.pdfium.**
-
