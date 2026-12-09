@@ -1,60 +1,65 @@
 import 'webdav_debug_log.dart';
 
-/// 慢操作计时（诊断用，2026-11-27 新增）。
+/// Timing for slow operations (diagnostics, added 2026-11-27).
 ///
-/// ## 为什么需要它
+/// ## Why it exists
 ///
-/// 真机日志里最关键的一行是：
+/// The most important line in a device log looks like:
 /// ```
-/// [tap] 掉帧 1724ms (build 0ms, raster 6ms, vsync等待 1717ms, ...)
+/// [tap] dropped frame 1724ms (build 0ms, raster 6ms, vsync wait 1717ms, ...)
 /// ```
-/// `vsync 等待 1717ms` = vsync 信号到了以后，UI 线程过了 **1.7 秒**才开始构建这一帧；
-/// 而 build 只有 0ms、raster 只有 6ms —— 说明这 1.7 秒**根本不在 Flutter 的
-/// 构建/光栅里**，是主线程被别的东西整段占住了。那段时间里 Android 主线程
-/// 不派发 MotionEvent、不处理 IME 按键 ⇒ **「点任意按钮要点两次」「键盘也要点两次」**。
+/// `vsync wait 1717ms` means the vsync signal arrived and the UI thread then waited
+/// **1.7 seconds** before it started building that frame. Build was 0ms and raster
+/// was 6ms, so those 1.7 seconds were **not inside Flutter build or raster**.
+/// Something else held the main thread the whole time. During that window the
+/// Android main thread does not dispatch MotionEvents or IME keys, which is
+/// **"every button needs two taps" and "the keyboard needs two taps"**.
 ///
-/// 光看帧日志只能知道「主线程被堵了 1.7 秒」，**说不出是被哪一步堵的**。
-/// 本工具给启动/恢复链路上的每一步都套上计时，超过阈值就记一行，
-/// 下一份日志就能直接点名凶手。
+/// Frame logs only say "the main thread was blocked for 1.7 seconds". They do
+/// **not say which step blocked it**. This wraps every step on the startup and
+/// resume path with a timer and logs a line when the threshold is crossed, so
+/// the next log names the culprit.
 ///
-/// ## 约束
+/// ## Constraints
 ///
-/// * 阈值 [threshold] 故意定得不高（200ms）：低于这个值的步骤不是问题。
-/// * 落盘是同步 IO，所以**只在超过阈值时才写**，正常路径零开销。
-/// * 不改变任何行为，只测量（`finally` 里计时，异常照样抛出）。
+/// * [threshold] is deliberately low (200ms). Anything under that is not the problem.
+/// * Writing the log is synchronous IO, so it **only writes when the threshold is crossed**.
+///   The normal path costs nothing.
+/// * It does not change behavior. It only measures (timed in `finally`; exceptions still propagate).
 class SlowOp {
   SlowOp._();
 
-  /// 超过这个耗时才算「慢」。
+  /// Elapsed time above this counts as slow.
   static const Duration threshold = Duration(milliseconds: 200);
 
-  /// 同类慢操作日志的最小间隔，避免刷屏。
+  /// Minimum gap between logs of the same slow operation, so they do not flood.
   ///
-  /// ⚠️ **按操作名各自限频**，而不是全局共用一个时间戳：
-  /// 启动链路上的慢步骤是**连续**发生的（自定义分类 → 最近文件 → 落盘…），
-  /// 全局限频会把后面几条**全部吞掉** —— 实测就因此漏掉了真正的凶手。
+  /// Rate-limited **per operation name**, not with one global timestamp.
+  /// Slow steps on the startup path happen **back to back** (custom categories,
+  /// then recent files, then the disk write, and so on). A global limit swallows
+  /// every later line — that is how a real culprit was missed in practice.
   static const Duration reportInterval = Duration(seconds: 3);
 
   static final Map<String, DateTime> _lastReportAt = {};
 
-  /// 测量一段异步操作；超过 [threshold] 时记一条 `[慢操作]` 日志。
+  /// Time an async operation and log a `[slow-op]` line when it exceeds [threshold].
   ///
-  /// [name] 只写业务名（如 `恢复刷新.加载音频`），不含任何用户数据。
+  /// [name] is a business label only (for example `resume-refresh.load-audio`), with no user data.
   static Future<T> run<T>(String name, Future<T> Function() body) async {
     final sw = Stopwatch()..start();
     try {
       return await body();
     } finally {
       sw.stop();
-      // 注意：这里**不能**用 `return;` 提前退出——`finally` 里的 `return`
-      // 会把上面 `return await body()` 的返回值吞掉（还会触发
-      // return_without_value 告警）。只能用 if 嵌套。
+      // Do **not** `return` early here. A `return` inside `finally` swallows the
+      // value from `return await body()` above (and trips return_without_value).
+      // Nest the check in an if instead.
       if (sw.elapsed >= threshold) {
         final now = DateTime.now();
         final last = _lastReportAt[name];
         if (last == null || now.difference(last) >= reportInterval) {
           _lastReportAt[name] = now;
-          WebdavDebugLog.logAlways('[慢操作] $name ${sw.elapsedMilliseconds}ms');
+          WebdavDebugLog.logAlways('[slow-op] $name ${sw.elapsedMilliseconds}ms');
         }
       }
     }

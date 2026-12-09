@@ -1,33 +1,36 @@
 import 'package:z3nf113/l10n/generated/app_localizations.dart';
 
-/// 文件名（单段名）合法性问题类型。
+/// What is wrong with a single path segment used as a file name.
 enum FileNameProblem {
-  /// 名称为空或全是空白字符。
+  /// Empty, or only whitespace.
   empty,
 
-  /// 名称包含路径分隔符（/ 或 \）。
+  /// Contains a path separator (`/` or `\`).
   separator,
 
-  /// 名称是 . 或 ..（路径遍历段）。
+  /// The name is `.` or `..` (a path-traversal segment).
   dotSegment,
 
-  /// 名称包含控制字符（U+0000-U+001F / U+007F）。
+  /// Contains a control character (U+0000–U+001F or U+007F).
   controlChar,
 
-  /// 名称以 . 结尾（Windows/FAT 语义下会被静默剥离，且易与扩展名混淆）。
+  /// Ends with `.` (Windows/FAT silently strips it, and it is easy to confuse with an extension).
   trailingDot,
 }
 
-/// 校验 [name] 是否为合法的单段文件名：非空白、不含路径分隔符
-/// （/ 或 \）、不是 . / ..、无控制字符、不以 . 结尾。
+/// Whether [name] is a legal single-segment file name: not blank, no path
+/// separators (`/` or `\`), not `.` / `..`, no control characters, and not
+/// ending in `..`.
 ///
-/// 背景：重命名 / 批量重命名 / 新建曾对用户输入零校验。名称里带入 '/'
-/// 时 `p.join(dirname, name)` 会拼出嵌套路径（a.jpg → a.jpg/a.jpg），
-/// rename() 因父目录不存在而失败，随后兜底逻辑会把父目录真的创建出来并
-/// copy 进去——表现为「自动创建同名文件夹、文件躺在文件夹里」。批量
-/// 重命名的「查找/替换」注入是另一条同源入口。
+/// Background: rename, batch rename, and create used to accept user input with
+/// no checks. A `/` in the name made `p.join(dirname, name)` build a nested
+/// path (`a.jpg` became `a.jpg/a.jpg`). `rename()` then failed because the parent
+/// did not exist, and the fallback really created that parent and copied the
+/// file into it — the symptom was "a same-named folder appeared and the file
+/// ended up inside it". Find/replace in batch rename was another way in.
 ///
-/// 合法返回 null；非法返回具体原因（由 UI 层映射为本地化文案）。
+/// Returns null when the name is legal, otherwise the specific reason
+/// (the UI maps it to localized copy).
 FileNameProblem? validateFileName(String name) {
   if (name.trim().isEmpty) return FileNameProblem.empty;
   if (name.contains('/') || name.contains('\\')) {
@@ -41,9 +44,10 @@ FileNameProblem? validateFileName(String name) {
   return null;
 }
 
-/// 把 [name] 清洗为合法单段名（批量重命名等「自动修正」场景）：
-/// 路径分隔符替换为 '_'、剥掉控制字符、去掉首尾空白与结尾的点。
-/// 清洗结果为空时返回 null（调用方应放弃该条目）。
+/// Clean [name] into a legal single-segment name (batch rename and other
+/// "auto-fix" cases): path separators become `_`, control characters are
+/// stripped, and leading/trailing whitespace plus a trailing dot are removed.
+/// Returns null when the result is empty (the caller should skip that entry).
 String? sanitizeFileName(String name) {
   var out = name.replaceAll('/', '_').replaceAll('\\', '_');
   out = out.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '');
@@ -55,7 +59,7 @@ String? sanitizeFileName(String name) {
   return out;
 }
 
-/// 把 [problem] 映射为本地化文案（对话框警告 / SnackBar 共用）。
+/// Map [problem] to localized copy (shared by dialog warnings and snackbars).
 String fileNameProblemText(L10n l10n, FileNameProblem problem) {
   switch (problem) {
     case FileNameProblem.empty:
