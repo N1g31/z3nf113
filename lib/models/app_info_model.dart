@@ -32,8 +32,8 @@ class AppInfoModel {
     );
   }
 
-  /// 序列化为可 JSON 化的 Map（用于「已装应用列表」持久化缓存）。
-  /// 键名与 [AppInfoModel.fromMap] 完全一致，保证读写对称。
+  /// Serialize to a JSON-able Map (persistent cache of the installed-apps list).
+  /// Key names match [AppInfoModel.fromMap] exactly so read and write stay symmetric.
   Map<String, dynamic> toMap() {
     return {
       'name': name,

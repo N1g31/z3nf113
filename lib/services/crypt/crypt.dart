@@ -1,22 +1,22 @@
-/// rclone crypt 兼容加密库 + CryptVFS 加密虚拟文件系统
+/// rclone-crypt compatible encryption library plus the CryptVFS encrypted virtual filesystem.
 ///
-/// 完全对齐 rclone crypt 后端的加密格式，支持与 rclone、OpenList
-/// 创建的加密文件夹 100% 互操作。
+/// Matches the rclone crypt backend format exactly, so encrypted folders created
+/// by rclone or OpenList interoperate 100%.
 ///
-/// ## 核心功能
-/// - 文件名/目录名加密（standard / obfuscate / off）
-/// - 文件内容流式加密/解密（NACL SecretBox XSalsa20-Poly1305）
-/// - 随机访问（seek）支持
-/// - Scrypt 密钥派生
-/// - CryptVFS 加密虚拟文件系统（挂载点管理、路径映射、自动加解密）
-/// - 原地加密/解密操作
+/// ## Core features
+/// - File and directory name encryption (standard / obfuscate / off)
+/// - Streaming file content encryption and decryption (NaCl SecretBox, XSalsa20-Poly1305)
+/// - Random access (seek)
+/// - Scrypt key derivation
+/// - CryptVFS encrypted virtual filesystem (mount points, path mapping, automatic encrypt/decrypt)
+/// - In-place encrypt and decrypt
 ///
-/// ## 快速开始
+/// ## Quick start
 ///
 /// ```dart
 /// import 'package:z3nf113/services/crypt/crypt.dart';
 ///
-/// // 基础加密
+/// // Basic encryption
 /// final crypt = RcloneCrypt(
 ///   config: RcloneCryptConfig(
 ///     password: 'mypassword',
@@ -29,7 +29,7 @@
 /// final encrypted = crypt.encryptFileName('video.mp4');
 /// final decrypted = crypt.decryptFileName(encrypted);
 ///
-/// // CryptVFS 加密虚拟文件系统
+/// // CryptVFS encrypted virtual filesystem
 /// final vfs = CryptVFS();
 /// vfs.mount(CryptMountPoint(
 ///   physicalPath: '/path/to/encrypted/folder',
