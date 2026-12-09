@@ -17,8 +17,8 @@ if (hasReleaseKeystore) {
 
 android {
     namespace = "com.n1g31.z3nf113"
-    // compileSdk=37：permission_handler_android / receive_sharing_intent 要求 compileSdk≥37；
-    // AGP 9.1.1 起官方支持 API 37（配套 Gradle 9.3.1）。
+    // compileSdk=37: permission_handler_android / receive_sharing_intent require compileSdk ≥ 37;
+    // AGP 9.1.1+ officially supports API 37 (with Gradle 9.3.1).
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -45,8 +45,10 @@ android {
     }
 
     defaultConfig {
-        // applicationId 已由 com.sequl.zenfile2 改为 com.n1g31.z3nf113：旧版无法原地升级，
-        // 会作为新应用安装。**此包名需长期沿用**，再次修改会导致用户全新安装并丢失数据。
+        // applicationId was changed from com.sequl.zenfile2 to com.n1g31.z3nf113: the old
+        // version cannot be upgraded in-place and will install as a new app.
+        // **This package name must be kept long-term**; changing it again would force users
+        // to do a fresh install and lose their data.
         applicationId = "com.n1g31.z3nf113"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -69,17 +71,20 @@ android {
     }
 
     lint {
-        // 禁用 release 的 lintVital 检查：AGP 9 下 lintVitalAnalyzeRelease 在 Windows 上会因
-        // lint 缓存 jar 被系统实时扫描锁定（FileSystemException "另一个程序正在使用此文件"）反复失败。
-        // lint 为静态检查，不影响 APK 产物与功能。
+        // Disable lintVital checks for release: under AGP 9, lintVitalAnalyzeRelease fails
+        // repeatedly on Windows because the lint cache jar is locked by real-time scanning
+        // (FileSystemException "The process cannot access the file because it is being used
+        // by another process"). Lint is a static check and does not affect the APK output
+        // or functionality.
         checkReleaseBuilds = false
     }
 
     packaging {
         jniLibs.useLegacyPackaging = false
-        // OSGi 元数据与 Android 运行时无关，多个依赖重复携带时直接排除即可。
-        // mwiede/jsch(2.28.7) 与项目已有的 bcprov-jdk18on 都带有这些文件，
-        // 不排除会让 mergeReleaseJavaResource 因「同路径多来源」而失败。
+        // OSGi metadata is irrelevant to the Android runtime; exclude it when multiple
+        // dependencies ship the same files. Both mwiede/jsch (2.28.7) and the project's
+        // existing bcprov-jdk18on carry these files; without the excludes,
+        // mergeReleaseJavaResource fails due to "multiple sources for the same path".
         resources.excludes.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
         resources.excludes.add("META-INF/versions/11/OSGI-INF/MANIFEST.MF")
         resources.excludes.add("META-INF/versions/15/OSGI-INF/MANIFEST.MF")
@@ -98,10 +103,11 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.fragment:fragment:1.8.9")
     // SMB support (smbj pulls BouncyCastle bcprov-jdk15on transitively for NTLMSSP)
-    // ≥0.14.0 修复上游 #792：匿名/guest 会话跳过 setSessionKey，而服务器又未按规范
-    // 设置 IS_NULL/IS_GUEST 标志时，SMB 3.x 的 deriveKeys() 会对 null sessionKey
-    // 调 getEncoded() 抛 NPE（Key.getEncoded() on a null object reference）——
-    // 表现为「服务器明明接受了匿名登录，客户端却报连接失败」。
+    // ≥0.14.0 fixes upstream #792: anonymous/guest sessions skip setSessionKey, and when
+    // the server does not set the IS_NULL/IS_GUEST flags as specified, SMB 3.x deriveKeys()
+    // calls getEncoded() on a null sessionKey and throws NPE (Key.getEncoded() on a null
+    // object reference) — the symptom is "the server accepted the anonymous login but the
+    // client reports a connection failure".
     implementation("com.hierynomus:smbj:0.15.0")
     implementation("com.rapid7.client:dcerpc:0.12.13") {
         exclude(group = "com.google.guava", module = "guava")
@@ -109,26 +115,33 @@ dependencies {
     }
     implementation("com.google.guava:guava:33.8.0-android")
     implementation("com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava")
-    // xCrash：进程内 native 崩溃捕获，本地 tombstone 供无 USB 环境（云电脑）分析
+    // xCrash: in-process native crash capture; local tombstones for analysis without USB
+    // (e.g. cloud phones).
     implementation("com.iqiyi.xcrash:xcrash-android-lib:3.1.0")
-    // 原生 SSH/SFTP（JSch）：加解密走 Android JCE/OpenSSL 硬件加速，突破纯 Dart 加密速率上限
+    // Native SSH/SFTP (JSch): crypto goes through Android JCE/OpenSSL hardware acceleration,
+    // breaking the pure-Dart encryption throughput ceiling.
     //
-    // 重要：官方 com.jcraft:jsch 停在 0.1.55（2018-11），既不支持 rsa-sha2-256/512，
-    // 也不支持 ED25519 与 OpenSSH-v1 私钥格式；而 OpenSSH 8.8+ 已默认禁用
-    // ssh-rsa(SHA-1)。结果是对较新服务器握手失败（Algorithm negotiation fail /
-    // Auth fail / invalid privatekey），connect() 抛异常后静默回退 dartssh2
-    // （纯 Dart 加密，约 2MB/s 天花板）——这正是「部分用户 SFTP 上传只有 2MB/s」的根因。
+    // Important: the official com.jcraft:jsch stopped at 0.1.55 (2018-11) and supports neither
+    // rsa-sha2-256/512 nor ED25519 / OpenSSH-v1 private key formats. OpenSSH 8.8+ disables
+    // ssh-rsa (SHA-1) by default. The result is handshake failure against newer servers
+    // (Algorithm negotiation fail / Auth fail / invalid privatekey); after connect() throws,
+    // the code silently falls back to dartssh2 (pure-Dart crypto, ~2 MB/s ceiling) — this is
+    // the root cause of "some users only get ~2 MB/s on SFTP upload".
     //
-    // 改用社区维护分支 mwiede/jsch：它保留 com.jcraft.jsch 包名与全部 API，
-    // 是 drop-in 替换，并已适配新算法协议（rsa-sha2-*、ed25519、curve25519、
-    // OpenSSH-v1 私钥）。注意该分支默认禁用 ssh-rsa，故 SshSftpService.connect
-    // 里显式把新旧算法一并列入，以兼容老服务器（见 SshSftpService 注释）。
+    // Switch to the community-maintained mwiede/jsch fork: it keeps the com.jcraft.jsch
+    // package name and full API (drop-in replacement) and already supports the modern
+    // algorithms (rsa-sha2-*, ed25519, curve25519, OpenSSH-v1 private keys). Note that this
+    // fork disables ssh-rsa by default, so SshSftpService.connect explicitly lists both
+    // old and new algorithms for compatibility with older servers (see comments in
+    // SshSftpService).
     implementation("com.github.mwiede:jsch:2.28.9")
-    // 聚合网盘（夸克 / 阿里）的兜底网络栈 Cronet：本轮**故意不引入**，只留说明。
-    // 兜底逻辑本身仍在（lib/services/remote/netdisk/netdisk_http.dart），会自行
-    // 探测失败并永久停在 dart:io，属于安全的空转。
+    // Fallback network stack Cronet for aggregated cloud drives (Quark / Aliyun): deliberately
+    // **not introduced** this round; only the explanation is left. The fallback logic itself
+    // still exists (lib/services/remote/netdisk/netdisk_http.dart) and will detect failure
+    // and permanently stay on dart:io — a safe no-op.
     //
-    // ⚠️ 为什么不引：2026-09-30 实测在 **AGP 9.1.1** 下引入必构建失败
+    // ⚠️ Why not include it: measured on 2026-09-30 under **AGP 9.1.1**, introducing it
+    // always fails the build:
     //
     //   > Task :app:processReleaseMainManifest FAILED
     //   Namespace 'org.chromium.net' is used in multiple modules and/or libraries:
@@ -136,23 +149,27 @@ dependencies {
     //   org.chromium.net:cronet-common:113.5672.61,
     //   org.chromium.net:cronet-api:113.5672.61
     //
-    // 根因：这三个 AAR 的 AndroidManifest 都写着 package="org.chromium.net"；
-    // AGP 8+ 由该属性推导 library 的 namespace，三者撞名 ⇒ 清单合并的
-    // namespace 唯一性校验直接判失败。而且三者**缺一不可**（已实测类集合互补：
-    //  - cronet-api      49 个顶层类：CronetEngine / CronetEngine.Builder /
-    //                    UrlRequest / CronetProvider（纯 API，无实现）
-    //  - cronet-common   3 个顶层类：CronetEngineBase / CronetEngineBuilderImpl
-    //  - cronet-embedded 88 个顶层类：NativeCronetProvider 等 + 4 个 ABI 的
+    // Root cause: all three AARs declare package="org.chromium.net" in their AndroidManifest;
+    // AGP 8+ derives the library namespace from that attribute, so the three collide and the
+    // manifest merger’s namespace uniqueness check fails immediately. All three are
+    // **indispensable** (verified class sets are complementary:
+    //  - cronet-api      49 top-level classes: CronetEngine / CronetEngine.Builder /
+    //                    UrlRequest / CronetProvider (pure API, no implementation)
+    //  - cronet-common   3 top-level classes: CronetEngineBase / CronetEngineBuilderImpl
+    //  - cronet-embedded 88 top-level classes: NativeCronetProvider etc. + 4 ABIs of
     //                    libcronet.113.0.5672.61.so
-    // 且 cronet-embedded 的 POM 又传递依赖 cronet-common）⇒ 不存在「只留一个」的绕法。
-    // 上游在 **143.7445.0** 才给这批 AAR 分配互不相同的 namespace（该版本在
-    // Google Maven 上已核实可用）。
+    // and cronet-embedded’s POM transitively depends on cronet-common) ⇒ there is no
+    // “keep only one” workaround. Upstream only assigned distinct namespaces to this set
+    // of AARs in **143.7445.0** (confirmed available on Google Maven).
     //
-    // 另外 cronet_http 插件（钉 1.3.0）自带的开关
-    //   --dart-define=cronetHttpNoPlay=true   （见插件 android/build.gradle:79）
-    // 只是把依赖换成 cronet-embedded:113.5672.61 —— 同一版本、同样撞名，
-    // 在 AGP 9 上一样构建失败，故该开关在本项目同样不可用。
+    // Additionally, the cronet_http plugin (pinned to 1.3.0) ships a switch
+    //   --dart-define=cronetHttpNoPlay=true   (see plugin android/build.gradle:79)
+    // that merely swaps the dependency to cronet-embedded:113.5672.61 — same version,
+    // same name collision, same build failure on AGP 9, so the switch is also unusable
+    // in this project.
     //
-    // 结论：先让真机验证 dart:io 是否能直连夸克/阿里（对照实现「文析助手」在同机型上
-    // 就是纯 dart:io 且工作正常）。若确被掐断，再把 cronet-* 抬到 143.7445.0 重评。
+    // Conclusion: first verify on a real device whether dart:io can reach Quark/Aliyun
+    // directly (the reference implementation "Wenxi Assistant" on the same device model uses pure
+    // dart:io and works). If it is indeed blocked, re-evaluate raising cronet-* to
+    // 143.7445.0.
 }
